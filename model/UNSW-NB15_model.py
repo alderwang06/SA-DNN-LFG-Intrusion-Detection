@@ -5,6 +5,7 @@ import pandas as pd
 import argparse
 from tensorflow import keras
 from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix, precision_recall_fscore_support
 
 import sa_dnn_lfg
@@ -45,6 +46,10 @@ parser.add_argument(
 parser.add_argument(
     "--focal-loss", action="store_true",
     help="Use focal loss instead of plain categorical_crossentropy, as an imbalance-handling experiment"
+)
+parser.add_argument(
+    "--leak-check-only",
+    action="store_true"
 )
 
 args = parser.parse_args()
@@ -102,6 +107,18 @@ val_label_onehot = keras.utils.to_categorical(val_label_enc, num_classes=num_cla
 test_label_onehot = keras.utils.to_categorical(test_label_enc, num_classes=num_classes)
 
 input_dim = train_features.shape[1]
+
+train_keys = set(map(tuple, np.round(train_features.values, 6)))
+test_rows = np.round(test_features.values, 6)
+in_train = np.array([tuple(r) in train_keys for r in test_rows])
+print("test rows exactly in train:", in_train.mean())
+rf = RandomForestClassifier(n_estimators=200, random_state=RANDOM, n_jobs=-1).fit(train_features.values, train_label_enc)
+rf_pred = rf.predict(test_features.values)
+print("RF acc, rows seen in train:", (rf_pred[in_train] == test_label_enc[in_train]).mean())
+print("RF acc, rows not in train:", (rf_pred[~in_train] == test_label_enc[~in_train]).mean())
+
+if args.leak_check_only:
+    raise SystemExit(0)
 
 # Train Model
 keras.utils.set_random_seed(RANDOM)  # isolate LFG vs no-LFG comparison from TF's global random state

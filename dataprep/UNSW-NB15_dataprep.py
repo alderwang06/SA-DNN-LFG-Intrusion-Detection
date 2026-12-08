@@ -37,6 +37,7 @@ print(data['attack_cat'].value_counts())
 before = len(data)
 data = data.drop_duplicates().reset_index(drop=True)
 print(f"\nDropped {before - len(data)} duplicate rows")
+print(data.duplicated(subset=data.columns.drop(['label', 'attack_cat']), keep=False).sum())
 
 train_data, temp_data = train_test_split(
     data, test_size=0.3, stratify=data['attack_cat'], random_state=RANDOM

@@ -94,8 +94,19 @@ full_pool = full_pool.fillna(0)
 
 feature_cols = [c for c in full_pool.columns if c != 'label']
 
+SPLIT_RATIOS = {'train': 0.70, 'val': 0.15, 'test': 0.15}
+
+full_pool = full_pool.drop_duplicates().sample(frac=1, random_state=RANDOM).reset_index(drop=True)
+full_pool['split'] = 'test'
+for label, idx in full_pool.groupby('label').groups.items():
+    n_train = int(round(len(idx) * SPLIT_RATIOS['train']))
+    n_val = int(round(len(idx) * SPLIT_RATIOS['val']))
+    full_pool.loc[idx[:n_train], 'split'] = 'train'
+    full_pool.loc[idx[n_train:n_train + n_val], 'split'] = 'val'
+
+train_rows = full_pool[full_pool['split'] == 'train']
 rf_selector = RandomForestClassifier(n_estimators=200, random_state=RANDOM, n_jobs=-1)
-rf_selector.fit(full_pool[feature_cols], full_pool['label'])
+rf_selector.fit(train_rows[feature_cols], train_rows['label'])
 
 importances = pd.Series(rf_selector.feature_importances_, index=feature_cols).sort_values(ascending=False)
 selected_features = importances.head(TOP_K_FEATURES).index.tolist()
@@ -103,10 +114,10 @@ selected_features = importances.head(TOP_K_FEATURES).index.tolist()
 print(f"\nSelected {len(selected_features)} features via Random Forest importance:")
 print(selected_features)
 
-full_pool = full_pool[selected_features + ['label']]
+# train sorts first, so val/test copies of train rows are the ones dropped
+full_pool = full_pool.sort_values('split', key=lambda s: s.map({'train': 0, 'val': 1, 'test': 2}), kind='stable')
+full_pool = full_pool.drop_duplicates(subset=selected_features + ['label'])[selected_features + ['label', 'split']]
 
-# dedup (on the selected-feature space) + split + oversample/undersample
-SPLIT_RATIOS = {'train': 0.70, 'val': 0.15, 'test': 0.15}
 TRAIN_TARGET = round(TARGET * SPLIT_RATIOS['train'])
 
 parts = {split: [] for split in SPLIT_RATIOS}
@@ -116,17 +127,7 @@ for label in CLASSES:
         print(f"Warning: no rows found for label {label}, skipping")
         continue
 
-    # drop exact duplicates (on the final selected-feature columns)
-    pool = label_pool.drop_duplicates().reset_index(drop=True)
-    pool = pool.sample(frac=1, random_state=RANDOM).reset_index(drop=True)
-
-    n_train = int(round(len(pool) * SPLIT_RATIOS['train']))
-    n_val = int(round(len(pool) * SPLIT_RATIOS['val']))
-    raw_splits = {
-        'train': pool.iloc[:n_train],
-        'val': pool.iloc[n_train:n_train + n_val],
-        'test': pool.iloc[n_train + n_val:],
-    }
+    raw_splits = {s: label_pool[label_pool['split'] == s] for s in SPLIT_RATIOS}
 
     for split, split_df in raw_splits.items():
         if split == 'train' and len(split_df) != TRAIN_TARGET:

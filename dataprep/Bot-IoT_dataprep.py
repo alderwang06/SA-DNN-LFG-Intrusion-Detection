@@ -197,6 +197,14 @@ print(selected_features)
 
 data = data[selected_features + LABEL_COLS + ['split']]
 
+key = pd.util.hash_pandas_object(data[selected_features + ['category']], index=False)
+in_train = key.isin(key[data['split'] == 'train'])
+in_val = key.isin(key[data['split'] == 'val'])
+leaked = ((data['split'] == 'val') & in_train) | ((data['split'] == 'test') & (in_train | in_val))
+print("\nVal/test rows dropped as duplicates of an earlier split:")
+print(data[leaked].groupby('split')['category'].value_counts())
+data = data[~leaked]
+
 output_dir = os.path.dirname(args.output)
 if output_dir:
     os.makedirs(output_dir, exist_ok=True)

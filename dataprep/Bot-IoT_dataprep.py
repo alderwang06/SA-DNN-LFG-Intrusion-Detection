@@ -31,8 +31,8 @@ DROP_COLS = [
     'pkSeqID', 'seq', 'subcategory', 'stime', 'ltime',
     'saddr', 'daddr', 'smac', 'dmac', 'soui', 'doui', 'sco', 'dco',
 ]
-CLASSES = ['Reconnaissance', 'Normal', 'DoS_DDoS', 'Theft']
-MERGE_CATEGORIES = {'DoS': 'DoS_DDoS', 'DDoS': 'DoS_DDoS'}
+CLASSES = ['Reconnaissance', 'Normal', 'DoS', 'Theft']
+MERGE_CATEGORIES = {'DoS': 'DoS', 'DDoS': 'DoS'}
 KEY_COL = '_reservoir_key'
 
 rng = np.random.default_rng(RANDOM)

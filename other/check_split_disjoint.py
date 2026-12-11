@@ -1,14 +1,4 @@
-# Verify that train/val/test splits in a sampled dataset CSV are mutually
-# row-disjoint (no exact-duplicate row appears in more than one split).
-#
-# Works on any of the three sampled CSVs (N-BaIoT_sampled.csv, Bot-IoT_sampled.csv,
-# UNSW-NB15_sampled.csv) since they all share a 'split' column with values in
-# {train, val, test}.
-#
-# Usage:
-#   python other/check_split_disjoint.py --dataset data/N-BaIoT_sampled.csv
-#   python other/check_split_disjoint.py --dataset data/Bot-IoT_sampled.csv
-#   python other/check_split_disjoint.py --dataset data/UNSW-NB15_sampled.csv
+# Verify that train/val/test splits in a sampled dataset CSV are mutually row-disjoint (no exact-duplicate row appears in more than one split).
 
 import argparse
 import sys
@@ -22,6 +12,12 @@ parser.add_argument(
     required=True,
     help="Path to a sampled/split CSV with a 'split' column"
 )
+parser.add_argument(
+    "--exclude",
+    default="",
+    help="Comma-separated label/id columns to drop before hashing (e.g. 'label' or 'attack,category'), "
+         "so the check compares features only, matching what the model actually trains on"
+)
 args = parser.parse_args()
 
 data = pd.read_csv(args.dataset, low_memory=False)
@@ -31,7 +27,19 @@ if 'split' not in data.columns:
 
 print(f"Loaded {args.dataset}: {data.shape}")
 
-splits = {name: df.drop(columns=['split']) for name, df in data.groupby('split')}
+exclude_cols = [c.strip() for c in args.exclude.split(',') if c.strip()]
+missing = [c for c in exclude_cols if c not in data.columns]
+if missing:
+    raise ValueError(f"--exclude column(s) not found in {args.dataset}: {missing}")
+
+if exclude_cols:
+    print(f"Excluding from the comparison (feature-only check): {exclude_cols}")
+else:
+    print("No --exclude given -- comparing full rows (features + label). "
+          "Pass --exclude to check features only.")
+
+drop_cols = ['split'] + exclude_cols
+splits = {name: df.drop(columns=drop_cols) for name, df in data.groupby('split')}
 for name in ('train', 'val', 'test'):
     if name in splits:
         print(f"  {name}: {len(splits[name])} rows")

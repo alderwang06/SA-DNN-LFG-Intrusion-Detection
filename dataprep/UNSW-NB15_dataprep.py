@@ -32,12 +32,22 @@ data = data.drop(columns=DROP_COLS, errors='ignore')
 print("Loaded dataset:")
 print(data.shape)
 print(data['attack_cat'].value_counts())
+print("NOTE: this combines the official UNSW-NB15 training-set and testing-set files and "
+      "re-splits them randomly below -- this is NOT the official train/test partition some "
+      "other papers report on.")
 
-# drop exact duplicat
+FEATURE_COLS = [c for c in data.columns if c not in ('label', 'attack_cat')]
+feat_key = pd.util.hash_pandas_object(data[FEATURE_COLS], index=False)
+
+label_nunique = data.groupby(feat_key)['attack_cat'].transform('nunique')
+contradictory = label_nunique > 1
+print(f"\nDropping {int(contradictory.sum())} rows whose features match another row "
+      f"with a conflicting attack_cat")
+data = data[~contradictory]
+
 before = len(data)
-data = data.drop_duplicates().reset_index(drop=True)
-print(f"\nDropped {before - len(data)} duplicate rows")
-print(data.duplicated(subset=data.columns.drop(['label', 'attack_cat']), keep=False).sum())
+data = data.drop_duplicates(subset=FEATURE_COLS).reset_index(drop=True)
+print(f"Dropped {before - len(data)} remaining duplicate rows (identical features, consistent label)")
 
 train_data, temp_data = train_test_split(
     data, test_size=0.3, stratify=data['attack_cat'], random_state=RANDOM
@@ -85,6 +95,20 @@ for col in CATEGORY_COLS:
         le.classes_ = np.append(le.classes_, '__unseen__')
 
     result[col] = le.transform(result[col])
+
+feature_cols = [c for c in result.columns if c not in ('label', 'attack_cat', 'split')]
+key = pd.util.hash_pandas_object(result[feature_cols], index=False)
+in_train = key.isin(key[result['split'] == 'train'])
+in_val = key.isin(key[result['split'] == 'val'])
+leaked = ((result['split'] == 'val') & in_train) | ((result['split'] == 'test') & (in_train | in_val))
+n_leaked = int(leaked.sum())
+if n_leaked:
+    print(f"\nWARNING: {n_leaked} val/test rows became duplicates of an earlier split only after "
+          f"'__unseen__' category encoding (expected 0) -- dropping them:")
+    print(result[leaked].groupby('split')['attack_cat'].value_counts())
+else:
+    print("\nPost-encoding leak check: 0 rows removed, as expected.")
+result = result[~leaked]
 
 output_dir = os.path.dirname(args.output)
 if output_dir:

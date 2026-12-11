@@ -73,7 +73,7 @@ for filename in sorted(os.listdir(DATASET_FOLDER)):
         chunk[KEY_COL] = rng.random(len(chunk))
 
         combined = chunk if reservoirs[label] is None else pd.concat(
-            [reservoirs[label], chunk], ignore_index=True
+            [reservoirs[label], chunk], ignore_index=False
         )
         if len(combined) > TARGET:
             combined = combined.nlargest(TARGET, KEY_COL)
@@ -82,7 +82,7 @@ for filename in sorted(os.listdir(DATASET_FOLDER)):
     print("Rows seen so far:", seen)
 
 full_pool = pd.concat(
-    [df.drop(columns=[KEY_COL]) for df in reservoirs.values() if df is not None],
+    [df.drop(columns=[KEY_COL]).sort_index() for df in reservoirs.values() if df is not None],
     ignore_index=True,
 )
 
